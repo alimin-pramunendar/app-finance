@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pembukuan Keuangan Pribadi</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Pembukuan Keuangan Pribadi</h1>
+      <p class="muted">Catat transaksi harian Anda. Data tersimpan di IndexedDB (lokal perangkat).</p>
+
+      <div class="panel form-panel">
+        <div class="row">
+          <div class="control grid-span-2">
+            <label for="jenis">Jenis</label>
+            <select id="jenis">
+              <option value="pemasukan">Pemasukan</option>
+              <option value="pengeluaran">Pengeluaran</option>
+            </select>
+          </div>
+          <div class="control grid-span-2">
+            <label for="tanggal">Tanggal</label>
+            <input id="tanggal" type="date" required />
+          </div>
+          <div class="control grid-span-4">
+            <label for="uraian">Uraian</label>
+            <input id="uraian" type="text" placeholder="Contoh: Belanja harian / Gaji" required />
+          </div>
+          <div class="control grid-span-3">
+            <label for="kategori">Kategori</label>
+            <input id="kategori" list="kategori-list" type="text" placeholder="Contoh: Pemasukan/Pengeluaran/Transport" />
+            <datalist id="kategori-list"></datalist>
+          </div>
+          <div class="control grid-span-2">
+            <label for="metode">Metode Pembayaran</label>
+            <select id="metode">
+              <option value="Tunai">Tunai</option>
+              <option value="Non Tunai/Transfer">Non Tunai/Transfer</option>
+            </select>
+          </div>
+          <div class="control grid-span-1">
+            <label for="qty">Qty</label>
+            <input id="qty" type="number" step="any" min="0" value="1" />
+          </div>
+          <div class="control grid-span-2">
+            <label for="total">Total (Rp)</label>
+            <input id="total" type="number" step="any" placeholder="0" required />
+          </div>
+          <div class="control grid-span-12">
+            <label for="keterangan">Keterangan</label>
+            <input id="keterangan" type="text" placeholder="Opsional" />
+          </div>
+        </div>
+        <div class="actions">
+          <button id="simpanBtn" class="btn-primary">Simpan</button>
+          <button id="resetFormBtn" type="button">Reset Form</button>
+          <span id="editInfo" class="muted" style="display:none">Sedang mengedit entri...</span>
+          <div class="spacer"></div>
+          <span class="muted">Catatan: Total akan otomatis bertanda + untuk pemasukan dan - untuk pengeluaran.</span>
+        </div>
+      </div>
+
+      <div class="panel filters">
+        <div class="toolbar">
+          <input id="search" type="text" placeholder="Cari uraian/keterangan..." style="flex:1 1 240px" />
+          <select id="kategoriFilter">
+            <option value="">Semua Kategori</option>
+          </select>
+          <select id="metodeFilter">
+            <option value="">Semua Metode</option>
+            <option value="Tunai">Tunai</option>
+            <option value="Non Tunai/Transfer">Non Tunai/Transfer</option>
+          </select>
+          <input id="dari" type="date" />
+          <span class="muted">s.d.</span>
+          <input id="sampai" type="date" />
+          <select id="urut">
+            <option value="terbaru">Terbaru dulu</option>
+            <option value="terlama">Terlama dulu</option>
+          </select>
+          <div class="spacer"></div>
+          <button id="exportBtn">Ekspor CSV</button>
+          <label class="no-print" style="display:inline-flex;align-items:center;gap:8px">
+            <input id="importFile" type="file" accept=".csv" style="display:none" />
+            <span class="chip" onclick="document.getElementById('importFile').click()">Impor CSV</span>
+          </label>
+          <button id="printBtn">Cetak</button>
+          <button id="hapusSemuaBtn" class="btn-danger">Hapus Semua</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div style="overflow:auto; max-height: 60vh">
+          <table id="tabel">
+            <thead>
+              <tr>
+                <th class="nowrap">No</th>
+                <th class="nowrap">Tanggal</th>
+                <th>Uraian</th>
+                <th class="nowrap">Kategori</th>
+                <th class="nowrap">Metode</th>
+                <th class="num nowrap">Qty</th>
+                <th>Keterangan</th>
+                <th class="num nowrap">Total</th>
+                <th class="nowrap no-print">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="5" class="num">Jumlah</td>
+                <td class="num" id="sumQty">0</td>
+                <td class="num">Total</td>
+                <td class="num" id="sumTotal">Rp 0</td>
+                <td class="no-print"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- Ringkasan Gabungan -->
+      <div class="panel">
+        <div class="toolbar">
+          <div><strong>Total Pembukuan:</strong> <span id="sumPembukuanText">Rp 0</span></div>
+          <div><strong>Total Investasi:</strong> <span id="sumInvestText">Rp 0</span></div>
+          <div class="spacer"></div>
+          <div><strong>Total Gabungan:</strong> <span id="sumGrandText">Rp 0</span></div>
+        </div>
+      </div>
+
+      <!-- Analisa Pensiun (Metode Anuitas) -->
+      <div class="panel form-panel">
+        <h2 style="margin:0 0 8px; font-size:18px">Analisa Pensiun (Metode Anuitas)</h2>
+        <p class="muted">Hitung kebutuhan dana pensiun untuk pensiun di usia 40 tahun dengan asumsi pengeluaran per bulan 5–10 juta rupiah.</p>
+        <div class="row" style="margin-bottom:10px">
+          <div class="control grid-span-2">
+            <label for="an_curAge">Usia Saat Ini</label>
+            <input id="an_curAge" type="number" min="0" max="100" placeholder="Mis. 25" />
+          </div>
+          <div class="control grid-span-2">
+            <label for="an_retAge">Usia Pensiun</label>
+            <input id="an_retAge" type="number" min="30" max="80" value="40" />
+          </div>
+          <div class="control grid-span-2">
+            <label for="an_retYears">Lama Pensiun (tahun)</label>
+            <input id="an_retYears" type="number" min="10" max="60" value="40" />
+          </div>
+          <div class="control grid-span-3">
+            <label for="an_expMin">Pengeluaran/bln (min)</label>
+            <input id="an_expMin" type="number" min="0" step="100000" value="5000000" />
+          </div>
+          <div class="control grid-span-3">
+            <label for="an_expMax">Pengeluaran/bln (max)</label>
+            <input id="an_expMax" type="number" min="0" step="100000" value="10000000" />
+          </div>
+          <div class="control grid-span-3">
+            <label for="an_return">Return Tahunan (%)</label>
+            <input id="an_return" type="number" step="0.1" value="10" />
+          </div>
+          <div class="control grid-span-3">
+            <label for="an_infl">Inflasi Tahunan (%)</label>
+            <input id="an_infl" type="number" step="0.1" value="4" />
+          </div>
+          <div class="control grid-span-3">
+            <label for="an_now">Tabungan Saat Ini (Rp)</label>
+            <input id="an_now" type="number" min="0" step="100000" value="0" />
+          </div>
+          <div class="control grid-span-3">
+            <label for="an_contrib">Setoran/bln hingga pensiun (Rp)</label>
+            <input id="an_contrib" type="number" min="0" step="100000" value="0" />
+          </div>
+        </div>
+        <div class="actions" style="margin-bottom:6px">
+          <button id="an_calcBtn" class="btn-primary">Hitung</button>
+          <button id="an_resetBtn" type="button">Reset</button>
+          <div class="spacer"></div>
+          <span class="muted">Metode: nilai riil (return disesuaikan inflasi) dan anuitas bulanan.</span>
+        </div>
+        <div class="row">
+          <div class="grid-span-6">
+            <div class="muted">Dana dibutuhkan di usia pensiun (target):</div>
+            <div>- Untuk Rp 5 juta/bln: <strong id="an_neededMin">Rp 0</strong></div>
+            <div>- Untuk Rp 10 juta/bln: <strong id="an_neededMax">Rp 0</strong></div>
+          </div>
+          <div class="grid-span-6">
+            <div class="muted">Proyeksi dana terkumpul di usia pensiun:</div>
+            <div><strong id="an_future">Rp 0</strong></div>
+          </div>
+          <div class="grid-span-6">
+            <div class="muted">Kekurangan/kelebihan terhadap target:</div>
+            <div>- vs 5 juta/bln: <strong id="an_gapMin">Rp 0</strong></div>
+            <div>- vs 10 juta/bln: <strong id="an_gapMax">Rp 0</strong></div>
+          </div>
+          <div class="grid-span-6">
+            <div class="muted">Setoran/bln yang diperlukan (mulai sekarang):</div>
+            <div>- agar capai 5 juta/bln: <strong id="an_reqContribMin">Rp 0</strong></div>
+            <div>- agar capai 10 juta/bln: <strong id="an_reqContribMax">Rp 0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Investasi -->
+      <div class="panel form-panel">
+        <h2 style="margin:0 0 8px; font-size:18px">Investasi</h2>
+        <div class="row">
+          <div class="control grid-span-2">
+            <label for="inv_tanggal">Tanggal</label>
+            <input id="inv_tanggal" type="date" />
+          </div>
+          <div class="control grid-span-3">
+            <label for="inv_segmen">Segmen</label>
+            <select id="inv_segmen">
+              <option value="Tabungan">Tabungan</option>
+              <option value="Emas">Emas</option>
+              <option value="USDT Crypto">USDT Crypto</option>
+            </select>
+          </div>
+          <div class="control grid-span-3">
+            <label for="inv_jenis">Jenis</label>
+            <input id="inv_jenis" type="text" placeholder="Contoh: BCA / Antam / Binance" />
+          </div>
+          <div class="control grid-span-2">
+            <label for="inv_qty">Qty Aset</label>
+            <input id="inv_qty" type="number" step="any" min="0" placeholder="0" />
+          </div>
+          <div class="control grid-span-2">
+            <label for="inv_harga">Harga per Unit (Rp)</label>
+            <div style="display:flex; gap:8px">
+              <input id="inv_harga" type="number" step="any" min="0" placeholder="0" style="flex:1" />
+              <button id="inv_updatePriceBtn" type="button" title="Perbarui harga realtime">↻</button>
+            </div>
+          </div>
+          <div class="control grid-span-2">
+            <label for="inv_jumlah">Jumlah (Rp)</label>
+            <input id="inv_jumlah" type="number" step="any" min="0" placeholder="0" />
+          </div>
+          <div class="control grid-span-2">
+            <label for="inv_total">Total (Rp)</label>
+            <input id="inv_total" type="number" step="any" placeholder="0" />
+          </div>
+          <div class="control grid-span-12">
+            <div class="actions">
+              <button id="inv_simpanBtn" class="btn-primary">Simpan Investasi</button>
+              <button id="inv_resetBtn" type="button">Reset</button>
+              <span id="inv_editInfo" class="muted" style="display:none">Sedang mengedit entri investasi...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div style="overflow:auto; max-height: 50vh">
+          <table id="inv_tabel">
+            <thead>
+              <tr>
+                <th class="nowrap">No</th>
+                <th class="nowrap">ID</th>
+                <th class="nowrap">Tanggal</th>
+                <th class="nowrap">Segmen</th>
+                <th class="nowrap">Jenis</th>
+                <th class="num nowrap">Qty Aset</th>
+                <th class="num nowrap">Harga/Unit</th>
+                <th class="num nowrap">Jumlah (Rp)</th>
+                <th class="num nowrap">Total (Rp)</th>
+                <th class="nowrap no-print">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="inv_tbody"></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="5" class="num">Jumlah</td>
+                <td class="num" id="inv_sumQty">0</td>
+                <td class="num">Total</td>
+                <td class="num" id="inv_sumTotal">Rp 0</td>
+                <td class="no-print"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <script src="db.js"></script>
+    <script src="app.js"></script>
+  </body>
+  </html>
